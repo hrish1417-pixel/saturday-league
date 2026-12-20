@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saturday League</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@600;700;800&display=swap');
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#eef2f3;font-family:'DM Sans',sans-serif}header{padding:20px 6%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #34434c;flex-wrap:wrap;gap:15px}.brand{font:800 18px Manrope;letter-spacing:2px}.brand span{color:#ed6b63}nav{display:flex;gap:8px;flex-wrap:wrap}button{cursor:pointer;font:inherit}nav button,.outline{background:none;border:0;color:#b9c5cb;padding:12px}nav button.active{color:#fff;border-bottom:2px solid #ed6b63}.primary{background:#e45a50;color:white;border:0;padding:12px 18px;font-weight:700;border-radius:3px}.outline{border:1px solid #52616a;color:white}main{max-width:1100px;margin:auto;padding:50px 22px}.hero{padding:65px 7%;background:linear-gradient(120deg,#1a303b,#17232c);border:1px solid #394b55}.eyebrow{color:#ed7169;letter-spacing:2px;font-size:11px;font-weight:bold}.hero h1{font:800 clamp(48px,8vw,82px)/1 Manrope;margin:20px 0;letter-spacing:-3px}.hero h1 span{color:#ed7169}.hero p{color:#aab8bf;line-height:1.7;max-width:560px}.section{margin-top:55px}.section h2{font:700 30px Manrope}.cards,.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:15px}.card,.player,.empty{background:#172630;border:1px solid #394a54;padding:22px}.card h3{font:700 21px Manrope}.muted{color:#9eacb4;font-size:13px}.player{color:white;text-align:left}.tablebox{overflow:auto;border:1px solid #394a54}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:15px;border-bottom:1px solid #34434c}th{color:#9eacb4;font-size:11px;text-transform:uppercase}.intro h1{font:800 55px Manrope;margin:12px 0}.intro p{color:#aab8bf}footer{padding:25px 6%;border-top:1px solid #34434c;color:#91a0a8;font-size:12px}.modalbg{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:15px}.modal{background:#172630;border:1px solid #52616a;padding:28px;width:min(460px,100%);display:grid;gap:12px;max-height:90vh;overflow:auto}.modal input,.modal select{padding:13px;background:#101820;border:1px solid #52616a;color:white}.close{background:none;border:0;color:white;text-align:right;font-size:22px}.admin{margin-top:50px;padding:25px;border:1px solid #a34b47}.admin input,.admin select{display:block;padding:12px;margin:10px 0;background:#101820;color:white;border:1px solid #52616a;width:100%}
+</style>
+</head>
+<body>
+<header>
+<div class="brand">SATURDAY <span>LEAGUE</span></div>
+<nav>
+<button class="active" onclick="show('Tournaments',this)">Tournaments</button>
+<button onclick="show('Ratings',this)">Ratings</button>
+<button onclick="show('Players',this)">Players</button>
+<button onclick="show('About us',this)">About us</button>
+</nav>
+<div><button class="outline" onclick="login()">Player login</button> <button class="primary" onclick="register()">Register</button></div>
+</header>
+<main id="main">
+<section class="hero">
+<span class="eyebrow">THE WEEKEND COMPETITION</span>
+<h1>Play. Compete.<br><span>Climb.</span></h1>
+<p>A table tennis league at Pannalal Nagar Table Tennis Hall, Osmanpura, Chhatrapati Sambhajinagar.</p>
+<button class="primary" onclick="show('Tournaments')">Explore tournaments</button>
+</section>
+<section class="section"><span class="eyebrow">COMPETITION CALENDAR</span><h2>Upcoming tournaments</h2><div class="empty">Tournament announcements coming soon.</div></section>
+</main>
+<footer>© 2026 Saturday League · Pannalal Nagar Table Tennis Hall · Play. Compete. Climb.</footer>
+<div id="modal"></div>
+<script>
+function show(page,button){
+document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+if(button)button.classList.add('active');
+let m=document.getElementById('main');
+if(page==='About us')m.innerHTML='<section class="intro"><span class="eyebrow">SATURDAY LEAGUE</span><h1>About us</h1><p>Our story is coming soon.</p></section>';
+if(page==='Tournaments')m.innerHTML='<section class="hero"><span class="eyebrow">THE WEEKEND COMPETITION</span><h1>Play. Compete.<br><span>Climb.</span></h1><p>A table tennis league at Pannalal Nagar Table Tennis Hall, Osmanpura, Chhatrapati Sambhajinagar.</p></section><section class="section"><span class="eyebrow">COMPETITION CALENDAR</span><h2>Upcoming tournaments</h2><div class="empty">Tournament announcements coming soon.</div></section>';
+if(page==='Ratings')m.innerHTML='<section class="intro"><span class="eyebrow">SEASON STANDINGS</span><h1>Ratings</h1><p>Accumulated tournament points and annual player rankings will appear here.</p></section><div class="empty">Rankings will be published after the first tournament.</div>';
+if(page==='Players')m.innerHTML='<section class="intro"><span class="eyebrow">THE COMMUNITY</span><h1>Players</h1><p>Meet the Saturday League community.</p></section><div class="empty">Player profiles coming soon.</div>';
+}
+function popup(html){document.getElementById('modal').innerHTML='<div class="modalbg"><form class="modal" onsubmit="event.preventDefault();alert(\'Account services will be activated during setup.\')"><button type="button" class="close" onclick="document.getElementById(\'modal\').innerHTML=\'\'">×</button>'+html+'</form></div>'}
+function login(){popup('<h2>Player login</h2><input placeholder="Player ID"><input type="password" placeholder="Password"><button class="primary">Log in</button>')}
+function register(){popup('<h2>Player registration</h2><input placeholder="Full name" required><input placeholder="Mobile number" required><input type="date"><select><option>Right-handed</option><option>Left-handed</option></select><input placeholder="Blade"><input placeholder="Rubber 1"><input placeholder="Rubber 2"><input type="password" placeholder="Create password"><button class="primary">Register</button>')}
+</script>
+</body>
+</html>
