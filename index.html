@@ -307,9 +307,9 @@ async function loadTournamentEntries(tournamentId){
       proof=linkError?'<span class="muted">Screenshot unavailable</span>':`<a href="${esc(link.signedUrl)}" target="_blank" rel="noopener">View payment screenshot ↗</a>`;
     }else proof='<span class="muted">No screenshot uploaded</span>';
     const player=byId[entry.player_id]||{};
-    const actions=entry.payment_status==='proof_submitted'
-      ? `<div class="entryactions"><button class="primary" data-entry-action="${entry.id}" data-action="approve">Approve payment</button><button class="outline" data-entry-action="${entry.id}" data-action="reject">Reject payment</button></div>`:'';
-    return `<div class="entryrow"><b>${esc(player.player_name||'Unknown player')} · ${esc(player.player_code||'')}</b><span class="muted">Payment: ${esc(entry.payment_status)} · Entry: ${esc(entry.entry_status)}</span>${proof}${actions}</div>`;
+    const actions=['proof_submitted','pending'].includes(entry.payment_status)
+      ? `<div class="entryactions"><button class="primary" data-entry-action="${entry.id}" data-action="approve">Confirm payment</button><button class="outline" data-entry-action="${entry.id}" data-action="reject">Reject payment</button></div>`:'';
+    return `<div class="entryrow"><b>${esc(player.player_name||'Unknown player')} · ${esc(player.player_code||'')}</b><span class="muted">Payment: ${esc(entry.payment_status)} · Entry: ${esc(entry.entry_status)}</span>${entry.payment_method==='cash'?`<small>Cash payment date: ${esc(entry.offline_payment_date||'Not provided')}</small>`:''}${proof}${actions}</div>`;
   }));
   target.innerHTML=rows.join('');
   target.querySelectorAll('[data-entry-action]').forEach(button=>button.addEventListener('click',async()=>{
@@ -324,7 +324,38 @@ async function loadTournamentEntries(tournamentId){
     await loadTournamentEntries(tournamentId);
   }));
 }
-async function openEntry(t){if(!t||t.status!=='registration_open'){note('Registration is not currently open for this tournament.');return}if(!session||!me){note('Please log in with your Player ID first.');auth('login');return}modal(`<span class="eyebrow">TOURNAMENT ENTRY</span><h2>${esc(t.title)}</h2><p>Pay ₹${Number(t.entry_fee||50)} using Google Pay to <b>9881178009</b>, then upload your payment screenshot.</p><input type="file" name="proof" accept="image/*" required><button class="primary full">Submit entry and proof</button>`);$('#modal').onsubmit=async e=>{e.preventDefault();const file=new FormData(e.currentTarget).get('proof');try{const existing=await db.from('tournament_entries').select('id').eq('tournament_id',t.id).eq('player_id',me.id).maybeSingle();if(existing.error)throw existing.error;if(existing.data)throw Error('You already have an entry for this tournament.');const {data,error}=await db.from('tournament_entries').insert({tournament_id:t.id,player_id:me.id,payment_method:'upi_offline',payment_status:'proof_submitted',entry_status:'pending_payment'}).select('id').single();if(error)throw error;const path=`${session.user.id}/${data.id}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await db.storage.from('payment-proofs').upload(path,file);if(up.error)throw up.error;const upd=await db.from('tournament_entries').update({payment_proof_path:path}).eq('id',data.id);if(upd.error)throw upd.error;$('#modalroot').innerHTML='';note('Entry submitted. The organiser will verify your payment and confirm your place.')}catch(err){note(err.message||'Entry submission failed')}}}
+async function openEntry(t){
+  if(!t||t.status!=='registration_open'){note('Registration is not currently open for this tournament.');return}
+  if(!session||!me){note('Please log in with your Player ID first.');auth('login');return}
+  modal(`<span class="eyebrow">TOURNAMENT ENTRY</span><h2>${esc(t.title)}</h2><p>Entry fee: ₹${Number(t.entry_fee||50)}. For UPI, pay Google Pay to <b>9881179009</b> and upload the screenshot. Alternatively, tick cash payment.</p><label style="display:flex;gap:10px;align-items:center;margin:14px 0"><input type="checkbox" name="paid_cash" id="paid-cash"> Paid in cash</label><label>Cash payment date<input type="date" name="offline_payment_date" id="cash-payment-date" max="${new Date().toISOString().slice(0,10)}" disabled></label><p>OR upload UPI payment screenshot</p><input type="file" name="proof" id="payment-proof" accept="image/*"><button class="primary full">Submit entry</button>`);
+  const cash=$('#paid-cash'),date=$('#cash-payment-date'),proof=$('#payment-proof');
+  cash.addEventListener('change',()=>{date.disabled=!cash.checked;date.required=cash.checked;if(cash.checked)proof.required=false;});
+  proof.addEventListener('change',()=>{if(proof.files.length){cash.checked=false;date.checked=false;date.disabled=true;date.required=false;}});
+  $('#modal').onsubmit=async e=>{
+    e.preventDefault();
+    const file=proof.files?.[0],paidCash=cash.checked,paymentDate=date.value;
+    if(!paidCash&&!file){note('Please tick Paid in cash or upload your UPI payment screenshot.');return}
+    if(paidCash&&!paymentDate){note('Please enter the cash payment date.');return}
+    try{
+      const existing=await db.from('tournament_entries').select('id').eq('tournament_id',t.id).eq('player_id',me.id).maybeSingle();
+      if(existing.error)throw existing.error;
+      if(existing.data)throw Error('You already have an entry for this tournament.');
+      const payload={tournament_id:t.id,player_id:me.id,payment_method:paidCash?'cash':'upi_offline',payment_status:paidCash?'pending':'proof_submitted',entry_status:'pending_payment'};
+      if(paidCash)payload.offline_payment_date=paymentDate;
+      const {data,error}=await db.from('tournament_entries').insert(payload).select('id').single();
+      if(error)throw error;
+      if(file){
+        const path=`${session.user.id}/${data.id}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
+        const up=await db.storage.from('payment-proofs').upload(path,file);
+        if(up.error){await db.from('tournament_entries').delete().eq('id',data.id);throw up.error}
+        const upd=await db.from('tournament_entries').update({payment_proof_path:path}).eq('id',data.id);
+        if(upd.error)throw upd.error;
+      }
+      $('#modalroot').innerHTML='';
+      note(paidCash?'Cash payment declared. The organiser will verify and confirm your entry.':'UPI proof submitted. The organiser will verify and confirm your entry.');
+    }catch(err){note(err.message||'Entry submission failed')}
+  };
+}
 async function createTournament(e){e.preventDefault();const f=new FormData(e.currentTarget),obj=Object.fromEntries(f.entries());obj.entry_fee=50;obj.status='draft';obj.created_by=session.user.id;const {error}=await db.from('tournaments').insert(obj);note(error?error.message:'Tournament draft created.');if(!error)refresh()}
 db.auth.getSession().then(async({data})=>{session=data.session;await loadMe();await refresh()});db.auth.onAuthStateChange(async(_e,s)=>{session=s;await loadMe()});render();
 </script></body></html>
