@@ -46,7 +46,7 @@ function render(){
   if(tab==='About us') h='<section class="intro"><span class="eyebrow">SATURDAY LEAGUE</span><h1>About us</h1><p>This section is being prepared.</p></section>';
   if(tab==='Tournaments'){
     const publicEvents=tournaments.filter(t=>t.status!=='draft');
-    const events=publicEvents.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.description||'Saturday League tournament')}</p><div class="cardfoot"><span>₹${Number(t.entry_fee||50)} entry · ${esc(t.format||'')}</span>${t.status==='registration_open'?`<button class="textbtn" data-enter="${t.id}">Enter ↗</button>`:['draw_published','in_progress','completed'].includes(t.status)&&t.format==='knockout'?`<button class="textbtn" data-public-draw="${t.id}">View draw ↗</button>`:'<span class="muted">Registration unavailable</span>'}</div></article>`).join('');
+    const events=publicEvents.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.description||'Saturday League tournament')}</p><div class="cardfoot"><span>₹${Number(t.entry_fee||50)} entry · ${esc(t.format||'')}</span>${t.status==='registration_open'?`<button class="textbtn" data-enter="${t.id}">Enter ↗</button>`:['draw_published','in_progress','completed'].includes(t.status)&&t.format==='knockout'?`<button class="textbtn" data-public-draw="${t.id}">View draw ↗</button>`:'<span class="muted">Registration unavailable</span>'}</div><div id="public-draw-${t.id}" class="drawbox public-draw" hidden></div></article>`).join('');
     h=`<section class="hero"><div><span class="eyebrow">THE WEEKEND COMPETITION</span><h1>Play. Compete.<br><i>Climb.</i></h1><p>A recurring table tennis league at Pannalal Nagar Table Tennis Hall, Osmanpura, Chhatrapati Sambhajinagar.</p><button class="primary" id="explore">Explore tournaments ↗</button></div><div class="hero-stat"><b>₹50</b><span>Standard entry fee</span><small>Offline UPI payment</small></div></section><section class="section"><div class="sectionhead"><div><span class="eyebrow">COMPETITION CALENDAR</span><h2>Tournaments</h2></div><span class="muted">${publicEvents.length} events</span></div><div class="cards">${events||'<div class="empty">No tournaments have been published yet.</div>'}</div></section>`;
   }
   if(tab==='Ratings'){
@@ -94,14 +94,19 @@ function roundGroups(matches){
 async function openPublicDraw(tournamentId){
   const t=tournaments.find(x=>x.id===tournamentId);
   if(!t||!['draw_published','in_progress','completed'].includes(t.status))return;
-  const {matches,people}=await getTournamentMatches(tournamentId);
-  const groups=roundGroups(matches);
-  const content=groups.map(g=>`<div class="bracket-round"><b>${esc(g.name)}</b>${g.items.sort((a,b)=>a.match_number-b.match_number).map(m=>`<div class="bracket-match"><div class="bracket-player">${esc(people[m.player_1_id]?.player_name||'BYE / TBD')}${m.player_1_games_won!=null?` <small>(${m.player_1_games_won})</small>`:''}</div><div class="bracket-player">${esc(people[m.player_2_id]?.player_name||'BYE / TBD')}${m.player_2_games_won!=null?` <small>(${m.player_2_games_won})</small>`:''}</div><small class="muted">${m.status==='completed'||m.status==='walkover'?'Winner: '+esc(people[m.winner_id]?.player_name||'—'): 'Match '+m.match_number+' · '+esc(m.status)}</small></div>`).join('')}</div>`).join('');
-  const modal=document.createElement('div');
-  modal.className='modal';
-  modal.innerHTML=`<div class="dialog"><button class="textbtn" data-close>Close ×</button><span class="eyebrow">TOURNAMENT BRACKET</span><h2>${esc(t.title)}</h2><div class="bracket">${content||'<p>No draw available.</p>'}</div></div>`;
-  document.body.appendChild(modal);
-  modal.querySelector('[data-close]').addEventListener('click',()=>modal.remove());
+  const box=$('#public-draw-'+tournamentId);
+  if(!box)return;
+  box.hidden=false;
+  box.innerHTML='<p class="muted">Loading live draw…</p>';
+  box.scrollIntoView({behavior:'smooth',block:'start'});
+  try{
+    const {matches,people}=await getTournamentMatches(tournamentId);
+    const groups=roundGroups(matches);
+    const content=groups.map(g=>`<div class="bracket-round"><b>${esc(g.name)}</b>${g.items.sort((a,b)=>a.match_number-b.match_number).map(m=>`<div class="bracket-match"><div class="bracket-player">${esc(people[m.player_1_id]?.player_name||'BYE / TBD')}${m.player_1_games_won!=null?` <small>(${m.player_1_games_won})</small>`:''}</div><div class="bracket-player">${esc(people[m.player_2_id]?.player_name||'BYE / TBD')}${m.player_2_games_won!=null?` <small>(${m.player_2_games_won})</small>`:''}</div><small class="muted">${m.status==='completed'||m.status==='walkover'?'Winner: '+esc(people[m.winner_id]?.player_name||'—'): 'Match '+m.match_number+' · '+esc(m.status)}</small></div>`).join('')}</div>`).join('');
+    box.innerHTML=`<div class="sectionhead"><div><span class="eyebrow">LIVE TOURNAMENT BRACKET</span><h3>${esc(t.title)}</h3><p class="muted">Scores and winners update as the organiser records results.</p></div><button class="outline" data-refresh-public-draw="${tournamentId}">Refresh draw ↻</button></div><div class="bracket">${content||'<p>No draw available.</p>'}</div><small class="muted">Last refreshed: ${new Date().toLocaleTimeString()}</small>`;
+    box.querySelector('[data-refresh-public-draw]').addEventListener('click',()=>openPublicDraw(tournamentId));
+    box.scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){box.innerHTML=`<p>${esc(e.message)}</p>`}
 }
 async function openMatchManager(tournamentId){
   const box=$('#matches-'+tournamentId);if(!box)return;
