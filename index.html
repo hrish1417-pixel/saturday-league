@@ -325,9 +325,16 @@ async function openKnockoutDraw(tournamentId){
   if(error){box.innerHTML=`<p>${esc(error.message)}</p>`;return}
   const ids=[...new Set((entries||[]).map(e=>e.player_id))];if(ids.length<2){box.innerHTML='<b>Not enough confirmed players.</b>';return}
   const {data:people,error:pe}=await db.from('players').select('id,player_name,player_code').in('id',ids);if(pe){box.innerHTML=`<p>${esc(pe.message)}</p>`;return}
-  const {data:existing,error:me}=await db.from('matches').select('id').eq('tournament_id',tournamentId);if(me){box.innerHTML=`<p>${esc(me.message)}</p>`;return}
-  if(existing?.length){box.innerHTML='<b>Matches already exist.</b><p class="muted">Existing records will not be overwritten.</p>';return}
-  renderDrawEditor(box,buildKnockoutDraft(people,tournamentId,'Current ratings'));
+  const {data:existing,error:me}=await db.from('matches').select('*').eq('tournament_id',tournamentId).neq('round_name','League Stage').order('match_number',{ascending:true});if(me){box.innerHTML=`<p>${esc(me.message)}</p>`;return}
+  const state=buildKnockoutDraft(people,tournamentId,'Current ratings');
+  if(existing?.length){
+    state.editExisting=true;
+    const firstRoundName=state.roundNames[0];
+    const firstRound=existing.filter(m=>m.round_name===firstRoundName).sort((a,b)=>a.match_number-b.match_number);
+    firstRound.forEach((m,i)=>{if(state.rounds[0][i]){state.rounds[0][i].p1=people.find(p=>p.id===m.player_1_id)||null;state.rounds[0][i].p2=people.find(p=>p.id===m.player_2_id)||null;}});
+    state.sourceLabel='Existing draw · editable';
+  }
+  renderDrawEditor(box,state);
 }
 async function createQualifiedKnockout(tournamentId,qualifiers){
   const box=$('#draw-'+tournamentId);if(!box)return;
@@ -351,7 +358,7 @@ function renderDrawEditor(box,state){
   const size=state.rounds[0].length*2;
   let html=`<h3>Seeded knockout draft</h3><p class="muted">${state.sourceLabel||'Current ratings'} · ${state.roster.length} players · ${size} bracket slots. Seed 1 and seed 2 are placed at opposite ends. Highest seeds receive byes first.</p><div class="drawround"><b>Seed order</b><p class="muted">${state.roster.map((p,i)=>`${i+1}. ${esc(p.player_name)} (${points(p.id)} pts)`).join(' · ')}</p></div>`;
   state.rounds.forEach((round,ri)=>{html+=`<div class="drawround"><b>${esc(state.roundNames[ri])}</b>`;round.forEach((m,mi)=>{if(ri===0)html+=`<div class="drawmatch"><label>Slot ${mi*2+1}<select data-draw-slot="${mi}-1"><option value="">BYE / Empty slot</option>${options}</select></label><label>Slot ${mi*2+2}<select data-draw-slot="${mi}-2"><option value="">BYE / Empty slot</option>${options}</select></label><small>Match ${mi+1}</small></div>`;else html+=`<div class="drawmatch"><div class="muted">Winner of previous match ${mi*2+1}</div><div class="muted">Winner of previous match ${mi*2+2}</div></div>`;});html+='</div>';});
-  html+=`<div class="drawtools"><button class="outline" data-reset-seeds="${state.tournamentId}">Reset seeded order</button><button class="primary" data-save-draw="${state.tournamentId}">Confirm and save draw</button></div><p class="muted">Change any first-round slot before confirming. Each player must appear exactly once. Saving keeps the draw private; publish the tournament draw separately when ready.</p>`;
+  html+=`<div class="drawtools"><button class="outline" data-reset-seeds="${state.tournamentId}">Reset seeded order</button><button class="primary" data-save-draw="${state.tournamentId}">${state.editExisting?'Save draw changes':'Confirm and save draw'}</button></div><p class="muted">Change any first-round slot before saving. Each player must appear exactly once. ${state.editExisting?'Saving replaces the existing knockout bracket and clears its recorded scores/results. The published draw remains visible after the update.':'Saving keeps the draw private; publish the tournament draw separately when ready.'}</p>`;
   box.innerHTML=html;
   state.rounds[0].forEach((m,mi)=>{box.querySelector(`[data-draw-slot="${mi}-1"]`).value=m.p1?.id||'';box.querySelector(`[data-draw-slot="${mi}-2"]`).value=m.p2?.id||'';});
   box.querySelectorAll('[data-draw-slot]').forEach(sel=>sel.addEventListener('change',()=>{const [mi,side]=sel.dataset.drawSlot.split('-').map(Number);state.rounds[0][mi][side===1?'p1':'p2']=state.roster.find(p=>p.id===sel.value)||null;}));
@@ -361,8 +368,11 @@ function renderDrawEditor(box,state){
 async function saveKnockoutDraw(state){
   const used=state.rounds[0].flatMap(m=>[m.p1?.id,m.p2?.id]).filter(Boolean);
   if(new Set(used).size!==state.roster.length||used.length!==state.roster.length){note('Every qualified player must appear exactly once. Remove duplicates or fill missing slots.');return}
-  const {data:existing,error:ce}=await db.from('matches').select('id').eq('tournament_id',state.tournamentId).not('round_name','eq','League Stage').limit(1);
-  if(ce){note(ce.message);return}if(existing?.length){note('A knockout draw already exists. Existing matches were not changed.');return}
+  if(state.editExisting&&!confirm('Replace this knockout draw? All knockout scores and results for this tournament will be cleared. League-stage matches will be kept.'))return;
+  if(!state.editExisting){
+    const {data:existing,error:ce}=await db.from('matches').select('id').eq('tournament_id',state.tournamentId).neq('round_name','League Stage').limit(1);
+    if(ce){note(ce.message);return}if(existing?.length){note('A knockout draw already exists. Open Manage knockout draw to edit it.');return}
+  }
   const records=[];
   state.rounds.forEach((round,ri)=>round.forEach((m,mi)=>{
     const p1=m.p1?.id||null,p2=m.p2?.id||null,isBye=!!p1!==!!p2;
@@ -382,8 +392,14 @@ async function saveKnockoutDraw(state){
       rec.status='scheduled';
     }
   });
+  if(state.editExisting){
+    const {error:deleteError}=await db.from('matches').delete().eq('tournament_id',state.tournamentId).neq('round_name','League Stage');
+    if(deleteError){note('Could not replace draw: '+deleteError.message);return}
+  }
   const {error}=await db.from('matches').insert(records);if(error){note('Could not save draw: '+error.message);return}
-  note('Knockout draw confirmed and saved privately. Publish the draw when ready.');const box=$('#draw-'+state.tournamentId);if(box)box.innerHTML='<b>Knockout draw confirmed.</b><p class="muted">Saved privately. Use Publish draw when ready.</p>';
+  note(state.editExisting?'Published knockout draw updated. Scores/results were reset.':'Knockout draw confirmed and saved privately. Publish the draw when ready.');
+  const box=$('#draw-'+state.tournamentId);if(box)box.innerHTML=state.editExisting?'<b>Draw updated successfully.</b><p class="muted">The updated bracket is live. Re-enter scores for the revised matches.</p>':'<b>Knockout draw confirmed.</b><p class="muted">Saved privately. Use Publish draw when ready.</p>';
+  await refresh();adminOpen=true;render();
 }
 
 async function loadTournamentEntries(tournamentId){
