@@ -46,7 +46,7 @@ function render(){
   if(tab==='About us') h='<section class="intro"><span class="eyebrow">SATURDAY LEAGUE</span><h1>About us</h1><p>This section is being prepared.</p></section>';
   if(tab==='Tournaments'){
     const publicEvents=tournaments.filter(t=>t.status!=='draft');
-    const events=publicEvents.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.description||'Saturday League tournament')}</p><div class="cardfoot"><span>₹${Number(t.entry_fee||50)} entry · ${esc(t.format||'')}</span>${t.status==='registration_open'?`<button class="textbtn" data-enter="${t.id}">Enter ↗</button>`:['draw_published','in_progress','completed'].includes(t.status)&&t.format==='knockout'?`<button class="textbtn" data-public-draw="${t.id}">View draw ↗</button>`:'<span class="muted">Registration unavailable</span>'}</div><div id="public-draw-${t.id}" class="drawbox public-draw" hidden></div></article>`).join('');
+    const events=publicEvents.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.description||'Saturday League tournament')}</p><div class="cardfoot"><span>₹${Number(t.entry_fee||50)} entry · ${esc(t.format||'')}</span>${t.status==='registration_open'?`<button class="textbtn" data-enter="${t.id}">Enter ↗</button>`:['draw_published','in_progress','completed'].includes(t.status)?`<button class="textbtn" data-public-draw="${t.id}">View draw ↗</button>`:'<span class="muted">Registration unavailable</span>'}</div><div id="public-draw-${t.id}" class="drawbox public-draw" hidden></div></article>`).join('');
     h=`<section class="hero"><div><span class="eyebrow">THE WEEKEND COMPETITION</span><h1>Play. Compete.<br><i>Climb.</i></h1><p>A recurring table tennis league at Pannalal Nagar Table Tennis Hall, Osmanpura, Chhatrapati Sambhajinagar.</p><button class="primary" id="explore">Explore tournaments ↗</button></div><div class="hero-stat"><b>₹50</b><span>Standard entry fee</span><small>Offline UPI payment</small></div></section><section class="section"><div class="sectionhead"><div><span class="eyebrow">COMPETITION CALENDAR</span><h2>Tournaments</h2></div><span class="muted">${publicEvents.length} events</span></div><div class="cards">${events||'<div class="empty">No tournaments have been published yet.</div>'}</div></section>`;
   }
   if(tab==='Ratings'){
@@ -58,7 +58,7 @@ function render(){
   }
   if(adminOpen){
     const nextStatus={draft:[['Open registration','registration_open']],registration_open:[['Close registration','registration_closed']],registration_closed:[['Publish draw','draw_published']],draw_published:[['Start tournament','in_progress']],in_progress:[['Mark completed','completed']]};
-    const adminEvents=tournaments.map(t=>{const actions=(nextStatus[t.status]||[]).map(([label,value])=>`<button class="outline" data-status="${t.id}" data-value="${value}">${label}</button>`).join('');const cancelAction=!['completed','cancelled'].includes(t.status)?`<button class="textbtn" data-status="${t.id}" data-value="cancelled">Cancel tournament</button>`:'';const drawAction=t.format==='knockout'?`<button class="outline" data-draw="${t.id}">Manage knockout draw</button><button class="outline" data-manage-matches="${t.id}">Manage matches</button>`:'';return `<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.format||'')}</p><div class="cardfoot" style="gap:10px;flex-wrap:wrap;justify-content:flex-start"><button class="outline" data-view-entries="${t.id}">View entries</button>${drawAction}${actions}${cancelAction}</div><div id="entries-${t.id}" class="entrylist"></div><div id="draw-${t.id}" class="drawbox" hidden></div><div id="matches-${t.id}" class="drawbox" hidden></div></article>`}).join('');
+    const adminEvents=tournaments.map(t=>{const actions=(nextStatus[t.status]||[]).map(([label,value])=>`<button class="outline" data-status="${t.id}" data-value="${value}">${label}</button>`).join('');const cancelAction=!['completed','cancelled'].includes(t.status)?`<button class="textbtn" data-status="${t.id}" data-value="cancelled">Cancel tournament</button>`:'';const drawAction=t.format==='knockout'?`<button class="outline" data-draw="${t.id}">Manage knockout draw</button><button class="outline" data-manage-matches="${t.id}">Manage matches</button>`:t.format==='league'?`<button class="outline" data-league-draw="${t.id}">Generate league fixtures</button><button class="outline" data-manage-matches="${t.id}">Manage matches</button>`:'';return `<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.format||'')}</p><div class="cardfoot" style="gap:10px;flex-wrap:wrap;justify-content:flex-start"><button class="outline" data-view-entries="${t.id}">View entries</button>${drawAction}${actions}${cancelAction}</div><div id="entries-${t.id}" class="entrylist"></div><div id="draw-${t.id}" class="drawbox" hidden></div><div id="matches-${t.id}" class="drawbox" hidden></div></article>`}).join('');
     h+=`<section class="adminbox"><div class="sectionhead"><div><span class="eyebrow">RESTRICTED AREA</span><h2>Admin</h2></div><button class="textbtn" id="closeAdmin">Close ×</button></div>${!session?'<p>Please log in with your admin account.</p>':!isAdmin?'<p>Your account is not authorised as an administrator.</p>':`<h3>Create tournament</h3><form id="tform"><input name="title" placeholder="Tournament name" required><input type="date" name="tournament_date" required><select name="format"><option value="knockout">Knockout</option><option value="league">League</option><option value="league_knockout">League + knockout</option></select><textarea name="description" placeholder="Description"></textarea><button class="primary">Create draft tournament</button></form><h3>Manage tournaments</h3><div class="cards">${adminEvents||'<p>No tournaments created yet.</p>'}</div>`}</section>`;
   }
   $('#main').innerHTML=h;
@@ -71,6 +71,7 @@ function render(){
   $('#tform')?.addEventListener('submit',createTournament);
   document.querySelectorAll('[data-view-entries]').forEach(b=>b.addEventListener('click',()=>loadTournamentEntries(b.dataset.viewEntries)));
   document.querySelectorAll('[data-draw]').forEach(b=>b.addEventListener('click',()=>openKnockoutDraw(b.dataset.draw)));
+  document.querySelectorAll('[data-league-draw]').forEach(b=>b.addEventListener('click',()=>createLeagueFixtures(b.dataset.leagueDraw)));
   document.querySelectorAll('[data-manage-matches]').forEach(b=>b.addEventListener('click',()=>openMatchManager(b.dataset.manageMatches)));
   document.querySelectorAll('[data-public-draw]').forEach(b=>b.addEventListener('click',()=>openPublicDraw(b.dataset.publicDraw)));
   document.querySelectorAll('[data-status]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;if(b.dataset.value==='draw_published'){const {data:draw,error:drawError}=await db.from('matches').select('id').eq('tournament_id',b.dataset.status).limit(1);if(drawError||!draw?.length){b.disabled=false;note(drawError?.message||'Create and save the draw before publishing it.');return}}const {error}=await db.from('tournaments').update({status:b.dataset.value}).eq('id',b.dataset.status);if(error){b.disabled=false;note(error.message);return}note('Tournament status updated to '+b.dataset.value.replaceAll('_',' ')+'.');await refresh();adminOpen=true;render()}));
@@ -151,6 +152,29 @@ async function saveMatchScore(tournamentId,match,a,b){
     }
   }
   note('Score saved and winner advanced.');
+}
+
+
+async function createLeagueFixtures(tournamentId){
+  const box=$('#draw-'+tournamentId);if(!box)return;
+  box.hidden=false;box.innerHTML='<p class="muted">Loading confirmed players…</p>';
+  const {data:entries,error}=await db.from('tournament_entries').select('player_id').eq('tournament_id',tournamentId).eq('entry_status','confirmed');
+  if(error){box.innerHTML=`<p>${esc(error.message)}</p>`;return}
+  const ids=[...new Set((entries||[]).map(x=>x.player_id))];
+  if(ids.length<2){box.innerHTML='<b>Not enough confirmed players.</b><p class="muted">At least two confirmed entries are needed.</p>';return}
+  const {data:existing,error:existingError}=await db.from('matches').select('id').eq('tournament_id',tournamentId).limit(1);
+  if(existingError){box.innerHTML=`<p>${esc(existingError.message)}</p>`;return}
+  if(existing?.length){box.innerHTML='<b>Fixtures already exist.</b><p class="muted">Existing matches will not be overwritten.</p>';return}
+  const {data:people,error:peopleError}=await db.from('players').select('id,player_name,player_code').in('id',ids);
+  if(peopleError){box.innerHTML=`<p>${esc(peopleError.message)}</p>`;return}
+  const fixtures=[];let n=1;
+  for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){
+    fixtures.push({tournament_id:tournamentId,round_name:'League Stage',group_name:null,match_number:n++,player_1_id:people[i].id,player_2_id:people[j].id,status:'scheduled'});
+  }
+  const {error:insertError}=await db.from('matches').insert(fixtures);
+  if(insertError){box.innerHTML=`<p>${esc(insertError.message)}</p>`;return}
+  box.innerHTML=`<b>League fixtures generated.</b><p class="muted">${fixtures.length} matches for ${people.length} players. Every player plays every other player once.</p>`;
+  note('League fixtures generated.');
 }
 
 async function openKnockoutDraw(tournamentId){
