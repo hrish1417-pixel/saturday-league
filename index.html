@@ -263,8 +263,14 @@ async function saveMatchScore(tournamentId,match,a,b){
       const {error:advanceError}=await db.from('matches').update(update).eq('id',target.id);
       if(advanceError){note('Score saved, but winner could not be advanced: '+advanceError.message);return}
     }
+  } else if(idx===rounds.length-1 && rounds[idx]?.name===match.round_name){
+    const {error:clearError}=await db.from('tournament_placements').delete().eq('tournament_id',tournamentId).eq('position_key','winner');
+    if(clearError){note('Final score saved, but winner record could not be updated: '+clearError.message,'error');return}
+    const {error:placeError}=await db.from('tournament_placements').insert({tournament_id:tournamentId,player_id:winner,position_key:'winner'});
+    if(placeError){note('Final score saved, but winner record could not be saved: '+placeError.message,'error');return}
+    winners[tournamentId]=players.find(p=>p.id===winner)?.player_name||'Winner announced';
   }
-  note('Score saved and winner advanced.');
+  note('Score saved and winner updated.');
 }
 
 
