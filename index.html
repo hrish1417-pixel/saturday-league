@@ -275,15 +275,19 @@ function standardSeedOrder(size){
 }
 function seededRoster(people){return [...people].sort((a,b)=>points(b.id)-points(a.id)||String(a.player_name).localeCompare(String(b.player_name)));}
 function buildKnockoutDraft(roster,tournamentId,sourceLabel){
+  if(!Array.isArray(roster)||roster.length<2)throw new Error('At least two players are required to build a knockout draw.');
   const size=2**Math.ceil(Math.log2(roster.length));
   const ranked=seededRoster(roster);
   const seedOrder=standardSeedOrder(size);
   const slots=seedOrder.map(seed=>ranked[seed-1]||null);
-  const rounds=[];let current=slots.map(player=>({player}));
+  const rounds=[];let current=slots;
   while(current.length>1){
     const matches=[];
-    for(let i=0;i<current.length;i+=2)matches.push({p1:current[i].player,p2:current[i+1].player});
-    rounds.push(matches);current=Array.from({length:matches.length/2},()=>({player:null}));
+    for(let i=0;i<current.length;i+=2)matches.push({p1:current[i],p2:current[i+1]});
+    rounds.push(matches);
+    // Each completed match contributes exactly one winner slot to the next round.
+    // Keeping all winner slots is essential: an 8-player bracket is 4 QFs, 2 SFs, 1 final.
+    current=matches.map(()=>null);
   }
   const names=rounds.map((r,i)=>r.length===1?'Knockout: Final':r.length===2?'Knockout: Semifinal':r.length===4?'Knockout: Quarterfinal':`Knockout: Round of ${r.length*2}`);
   const state={rounds,roundNames:names,roster:ranked,tournamentId,sourceLabel};
@@ -365,10 +369,19 @@ async function saveKnockoutDraw(state){
     records.push({tournament_id:state.tournamentId,round_name:state.roundNames[ri],group_name:null,match_number:mi+1,player_1_id:p1,player_2_id:p2,winner_id:isBye?(p1||p2):null,status:isBye?'walkover':'scheduled'});
     if(isBye&&state.rounds[ri+1]){const target=state.rounds[ri+1][Math.floor(mi/2)];if(target){if(mi%2===0)target.p1=m.p1||m.p2;else target.p2=m.p1||m.p2;}}
   }));
-  // Cascade automatic walkovers through later rounds before saving the bracket.
-  for(let ri=1;ri<state.rounds.length;ri++)state.rounds[ri].forEach((m,mi)=>{const p1=m.p1?.id||null,p2=m.p2?.id||null;if(!!p1!==!!p2){const rec=records.find(x=>x.round_name===state.roundNames[ri]&&x.match_number===mi+1);if(rec){rec.player_1_id=p1;rec.player_2_id=p2;rec.winner_id=p1||p2;rec.status='walkover';}const target=state.rounds[ri+1]?.[Math.floor(mi/2)];if(target){if(mi%2===0)target.p1=m.p1||m.p2;else target.p2=m.p1||m.p2;}}});
-  // Refresh later-round records with any propagated bye winners.
-  records.forEach(rec=>{const ri=state.roundNames.indexOf(rec.round_name);if(ri>0){const m=state.rounds[ri][rec.match_number-1];rec.player_1_id=m.p1?.id||null;rec.player_2_id=m.p2?.id||null;if(!!rec.player_1_id!==!!rec.player_2_id){rec.winner_id=rec.player_1_id||rec.player_2_id;rec.status='walkover';}}});
+  // First-round byes have already been propagated to their next-round slots.
+  // A later-round slot with only one known player is NOT a walkover: the other
+  // feeder match may still be pending. Keep it scheduled until both feeders resolve.
+  records.forEach(rec=>{
+    const ri=state.roundNames.indexOf(rec.round_name);
+    if(ri>0){
+      const m=state.rounds[ri][rec.match_number-1];
+      rec.player_1_id=m.p1?.id||null;
+      rec.player_2_id=m.p2?.id||null;
+      rec.winner_id=null;
+      rec.status='scheduled';
+    }
+  });
   const {error}=await db.from('matches').insert(records);if(error){note('Could not save draw: '+error.message);return}
   note('Knockout draw confirmed and saved privately. Publish the draw when ready.');const box=$('#draw-'+state.tournamentId);if(box)box.innerHTML='<b>Knockout draw confirmed.</b><p class="muted">Saved privately. Use Publish draw when ready.</p>';
 }
