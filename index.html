@@ -24,70 +24,52 @@ const db=createClient(SUPABASE_URL,SUPABASE_KEY);
 let tab='Tournaments',session=null,me=null,isAdmin=false,players=[],tournaments=[],ledger=[],selected=null,adminOpen=false;
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function note(s){$('#notice').innerHTML=s?`<div class="notice"><span>${esc(s)}</span><button id="dismiss">×</button></div>`:'';$('#dismiss')?.addEventListener('click',()=>note(''))}
-async function refresh(){const [p,t,l]=await Promise.all([db.from('players').select('id,player_code,player_name,gender,playing_hand').order('player_name'),db.from('tournaments').select('*').order('tournament_date',{ascending:false}),('tournament_date',{ascending:false}),db.from('points_ledger').select('player_id,points')]);if(p.error)note(p.error.message);players=p.data||[];tournaments=t.data||[];ledger=l.data||[];render()}
+async function refresh(){
+  const [p,t,l]=await Promise.all([
+    db.from('players').select('id,player_code,player_name,gender,playing_hand').order('player_name'),
+    db.from('tournaments').select('*').order('tournament_date',{ascending:false}),
+    db.from('points_ledger').select('player_id,points')
+  ]);
+  if(p.error)note(p.error.message);
+  if(t.error)note(t.error.message);
+  if(l.error)note(l.error.message);
+  players=p.data||[]; tournaments=t.data||[]; ledger=l.data||[];
+  render();
+}
 async function loadMe(){if(!session){me=null;isAdmin=false;renderHeader();return}const {data:{user}}=await db.auth.getUser();const {data}=await db.from('players').select('*').eq('user_id',user.id).maybeSingle();me=data;const {data:a}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();isAdmin=!!a;renderHeader()}
 function renderHeader(){$('#actions').innerHTML=session?`<span class="signed">${esc(me?.player_code||'Signed in')}</span><button class="outline" id="logoutBtn">Logout</button><button class="icon" id="adminBtn">Admin</button>`:`<button class="outline" id="loginBtn">Player login</button><button class="primary" id="registerBtn">Register</button><button class="icon" id="adminBtn">Admin</button>`;$('#loginBtn')?.addEventListener('click',()=>auth('login'));$('#registerBtn')?.addEventListener('click',()=>auth('register'));$('#logoutBtn')?.addEventListener('click',async()=>{await db.auth.signOut();note('Signed out.')});$('#adminBtn')?.addEventListener('click',()=>{adminOpen=!adminOpen;render()})}
 function points(id){return ledger.filter(x=>x.player_id===id).reduce((a,x)=>a+Number(x.points||0),0)}
-function render(){renderHeader();$('#nav').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));let h='';
-if(tab==='About us')h='<section class="intro"><span class="eyebrow">SATURDAY LEAGUE</span><h1>About us</h1><p>This section is being prepared.</p></section>';
-if(tab==='Tournaments'){const events=tournaments.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.description||'Saturday League tournament')}</p><div class="cardfoot"><span>₹${Number(t.entry_fee||50)} entry · ${esc(t.format||'')}</span><button class="textbtn" data-enter="${t.id}">Enter ↗</button></div></article>`).join('');h=`<section class="hero"><div><span class="eyebrow">THE WEEKEND COMPETITION</span><h1>Play. Compete.<br><i>Climb.</i></h1><p>A recurring table tennis league at Pannalal Nagar Table Tennis Hall, Osmanpura, Chhatrapati Sambhajinagar.</p><button class="primary" id="explore">Explore tournaments ↗</button></div><div class="hero-stat"><b>₹50</b><span>Standard entry fee</span><small>Offline UPI payment</small></div></section><section class="section"><div class="sectionhead"><div><span class="eyebrow">COMPETITION CALENDAR</span><h2>Tournaments</h2></div><span class="muted">${tournaments.length} events</span></div><div class="cards">${events||'<div class="empty">No tournaments have been published yet.</div>'}</div></section>`}
-if(tab==='Ratings'){const sorted=[...players].sort((a,b)=>points(b.id)-points(a.id));h=`<section class="intro"><span class="eyebrow">SEASON STANDINGS</span><h1>Annual points</h1><p>Points accumulated from tournament finishing positions. No Elo ratings.</p></section><div class="tablebox"><table><thead><tr><th>Rank</th><th>Player</th><th>Player ID</th><th class="right">Points</th></tr></thead><tbody>${sorted.map((p,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td>${esc(p.player_name)}</td><td>${esc(p.player_code)}</td><td class="right">${points(p.id)}</td></tr>`).join('')}</tbody></table></div>`}
-if(tab==='Players'){h=`<section class="intro"><span class="eyebrow">THE COMMUNITY</span><h1>Players</h1><p>Browse registered Saturday League players.</p></section>`+(selected?`<div class="profile"><button class="textbtn" id="backPlayers">← All players</button><h2>${esc(selected.player_name)}</h2><p>${esc(selected.player_code)}</p><h2>${points(selected.id)} points</h2><p>Playing hand: ${esc(selected.playing_hand||'—')}</p></div>`:`<div class="people">${players.map(p=>`<button class="player" data-player="${p.id}"><span class="avatar">${esc(p.player_name[0])}</span><span><b>${esc(p.player_name)}</b><small>${esc(p.player_code)}</small></span>↗</button>`).join('')||'<div class="empty">No public player profiles yet.</div>'}</div>`)}
-if(adminOpen){
-const adminEvents=tournaments.map(t=>`
-<article class="card">
-  <div class="sectionhead">
-    <span class="tag">${esc(t.status)}</span>
-    <span class="muted">${esc(t.tournament_date)}</span>
-  </div>
-  <h3>${esc(t.title)}</h3>
-  <p>${esc(t.format||'')}</p>
-  <div class="cardfoot">
-    <button class="outline" data-status="${t.id}" data-value="open">Open registration</button>
-    <button class="outline" data-status="${t.id}" data-value="closed">Close registration</button>
-  </div>
-</article>`).join('');
-
-h+=`<section class="adminbox">
-<div class="sectionhead">
-<div><span class="eyebrow">RESTRICTED AREA</span><h2>Admin</h2></div>
-<button class="textbtn" id="closeAdmin">Close ×</button>
-</div>
-${!session?'<p>Please log in with your admin account.</p>':
-!isAdmin?'<p>Your account is not authorised as an administrator.</p>':`
-<h3>Create tournament</h3>
-<form id="tform">
-<input name="title" placeholder="Tournament name" required>
-<input type="date" name="tournament_date" required>
-<select name="format">
-<option value="knockout">Knockout</option>
-<option value="league">League</option>
-<option value="league_knockout">League + knockout</option>
-</select>
-<textarea name="description" placeholder="Description"></textarea>
-<button class="primary">Create draft tournament</button>
-</form>
-<div class="divider"></div>
-<h3>Manage tournaments</h3>
-<div class="cards">${adminEvents||'<p>No tournaments created yet.</p>'}</div>
-`}
-</section>`;
+function render(){
+  renderHeader();
+  $('#nav').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  let h='';
+  if(tab==='About us') h='<section class="intro"><span class="eyebrow">SATURDAY LEAGUE</span><h1>About us</h1><p>This section is being prepared.</p></section>';
+  if(tab==='Tournaments'){
+    const publicEvents=tournaments.filter(t=>t.status!=='draft');
+    const events=publicEvents.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status?.replaceAll('_',' '))}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.description||'Saturday League tournament')}</p><div class="cardfoot"><span>₹${Number(t.entry_fee||50)} entry · ${esc(t.format||'')}</span>${t.status==='open'?`<button class="textbtn" data-enter="${t.id}">Enter ↗</button>`:'<span class="muted">Registration unavailable</span>'}</div></article>`).join('');
+    h=`<section class="hero"><div><span class="eyebrow">THE WEEKEND COMPETITION</span><h1>Play. Compete.<br><i>Climb.</i></h1><p>A recurring table tennis league at Pannalal Nagar Table Tennis Hall, Osmanpura, Chhatrapati Sambhajinagar.</p><button class="primary" id="explore">Explore tournaments ↗</button></div><div class="hero-stat"><b>₹50</b><span>Standard entry fee</span><small>Offline UPI payment</small></div></section><section class="section"><div class="sectionhead"><div><span class="eyebrow">COMPETITION CALENDAR</span><h2>Tournaments</h2></div><span class="muted">${publicEvents.length} events</span></div><div class="cards">${events||'<div class="empty">No tournaments have been published yet.</div>'}</div></section>`;
+  }
+  if(tab==='Ratings'){
+    const sorted=[...players].sort((a,b)=>points(b.id)-points(a.id));
+    h=`<section class="intro"><span class="eyebrow">SEASON STANDINGS</span><h1>Annual points</h1><p>Points accumulated from tournament finishing positions. No Elo ratings.</p></section><div class="tablebox"><table><thead><tr><th>Rank</th><th>Player</th><th>Player ID</th><th class="right">Points</th></tr></thead><tbody>${sorted.map((p,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td>${esc(p.player_name)}</td><td>${esc(p.player_code)}</td><td class="right">${points(p.id)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  if(tab==='Players'){
+    h=`<section class="intro"><span class="eyebrow">THE COMMUNITY</span><h1>Players</h1><p>Browse registered Saturday League players.</p></section>`+(selected?`<div class="profile"><button class="textbtn" id="backPlayers">← All players</button><h2>${esc(selected.player_name)}</h2><p>${esc(selected.player_code)}</p><h2>${points(selected.id)} points</h2><p>Playing hand: ${esc(selected.playing_hand||'—')}</p></div>`:`<div class="people">${players.map(p=>`<button class="player" data-player="${p.id}"><span class="avatar">${esc(p.player_name?.[0]||'?')}</span><span><b>${esc(p.player_name)}</b><small>${esc(p.player_code)}</small></span>↗</button>`).join('')||'<div class="empty">No public player profiles yet.</div>'}</div>`);
+  }
+  if(adminOpen){
+    const adminEvents=tournaments.map(t=>`<article class="card"><div class="sectionhead"><span class="tag">${esc(t.status)}</span><span class="muted">${esc(t.tournament_date)}</span></div><h3>${esc(t.title)}</h3><p>${esc(t.format||'')}</p><div class="cardfoot"><button class="outline" data-status="${t.id}" data-value="open">Open registration</button><button class="outline" data-status="${t.id}" data-value="closed">Close registration</button></div></article>`).join('');
+    h+=`<section class="adminbox"><div class="sectionhead"><div><span class="eyebrow">RESTRICTED AREA</span><h2>Admin</h2></div><button class="textbtn" id="closeAdmin">Close ×</button></div>${!session?'<p>Please log in with your admin account.</p>':!isAdmin?'<p>Your account is not authorised as an administrator.</p>':`<h3>Create tournament</h3><form id="tform"><input name="title" placeholder="Tournament name" required><input type="date" name="tournament_date" required><select name="format"><option value="knockout">Knockout</option><option value="league">League</option><option value="league_knockout">League + knockout</option></select><textarea name="description" placeholder="Description"></textarea><button class="primary">Create draft tournament</button></form><h3>Manage tournaments</h3><div class="cards">${adminEvents||'<p>No tournaments created yet.</p>'}</div>`}</section>`;
+  }
+  $('#main').innerHTML=h;
+  $('#explore')?.addEventListener('click',()=>document.querySelector('.section')?.scrollIntoView({behavior:'smooth'}));
+  $('#closeAdmin')?.addEventListener('click',()=>{adminOpen=false;render()});
+  $('#backPlayers')?.addEventListener('click',()=>{selected=null;render()});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;selected=null;render()}));
+  document.querySelectorAll('[data-player]').forEach(b=>b.addEventListener('click',()=>{selected=players.find(p=>p.id===b.dataset.player);render()}));
+  document.querySelectorAll('[data-enter]').forEach(b=>b.addEventListener('click',()=>openEntry(tournaments.find(t=>t.id===b.dataset.enter))));
+  $('#tform')?.addEventListener('submit',createTournament);
+  document.querySelectorAll('[data-status]').forEach(b=>b.addEventListener('click',async()=>{const {error}=await db.from('tournaments').update({status:b.dataset.value}).eq('id',b.dataset.status);if(error){note(error.message);return}note('Tournament status updated.');await refresh()}));
 }
-$('#explore')?.addEventListener('click',()=>document.querySelector('.section')?.scrollIntoView({behavior:'smooth'}));$('#closeAdmin')?.addEventListener('click',()=>{adminOpen=false;render()});$('#backPlayers')?.addEventListener('click',()=>{selected=null;render()});
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;selected=null;render()}));
-document.querySelectorAll('[data-player]').forEach(b=>b.addEventListener('click',()=>{selected=players.find(p=>p.id===b.dataset.player);render()}));
-document.querySelectorAll('[data-enter]').forEach(b=>b.addEventListener('click',()=>openEntry(tournaments.find(t=>t.id===b.dataset.enter))));
-$('#tform')?.addEventListener('submit',createTournament)}
-  document.querySelectorAll('[data-status]').forEach(b=>{
-b.addEventListener('click',async()=>{
-const {error}=await db.from('tournaments')
-.update({status:b.dataset.value})
-.eq('id',b.dataset.status);
-if(error){note(error.message);return}
-note('Tournament status updated.');
-await refresh();
-});
-});
 function modal(content){$('#modalroot').innerHTML=`<div class="modalbg"><form class="modal" id="modal"><button type="button" class="close" id="closeModal">×</button>${content}</form></div>`;$('#closeModal').onclick=()=>$('#modalroot').innerHTML=''}
 function auth(mode){modal(`<span class="eyebrow">${mode==='register'?'JOIN THE LEAGUE':'WELCOME BACK'}</span><h2>${mode==='register'?'Player registration':'Player login'}</h2>${mode==='register'?`<input name="player_name" placeholder="Full player name" required><input name="mobile_number" placeholder="Mobile number with +91" required><label class="check"><input type="checkbox" name="whatsapp_same_as_mobile" checked> WhatsApp same as mobile</label><select name="gender"><option value="">Gender (optional)</option><option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option></select><input type="date" name="date_of_birth"><input name="blade" placeholder="Blade"><input name="rubber_1" placeholder="Rubber 1"><input name="rubber_2" placeholder="Rubber 2"><select name="playing_hand"><option>Right</option><option>Left</option><option>Both</option></select>`:`<input name="player_code" placeholder="Player ID (SL-123456)" required>`}<input name="password" type="password" minlength="10" placeholder="Password (min. 10 characters)" required>${mode==='register'?`<label class="check"><input type="checkbox" name="consent" required> I consent to use of my information for league administration.</label>`:''}<button class="primary full">${mode==='register'?'Create player account':'Log in'}</button><button type="button" class="switch" id="switchAuth">${mode==='register'?'Already registered? Log in':'New player? Register'}</button>`);$('#switchAuth').onclick=()=>auth(mode==='register'?'login':'register');$('#modal').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget),body=Object.fromEntries(f.entries());body.whatsapp_same_as_mobile=f.has('whatsapp_same_as_mobile');body.consent=f.has('consent');try{const {data,error}=await db.functions.invoke(mode==='register'?'register-player':'login-player',{body});if(error)throw error;if(data.error)throw Error(data.error);if(mode==='register'){if(data.session)await db.auth.setSession(data.session);note('Welcome! Your Player ID is '+data.player_id+'. Save it safely.')}else{await db.auth.setSession(data.session);note('Welcome back.')}$('#modalroot').innerHTML='';await refresh();await loadMe()}catch(err){note(err.message||'Unable to continue.')}}}
 async function openEntry(t){if(!session||!me){note('Please log in with your Player ID first.');auth('login');return}modal(`<span class="eyebrow">TOURNAMENT ENTRY</span><h2>${esc(t.title)}</h2><p>Pay ₹${Number(t.entry_fee||50)} using Google Pay to <b>9881178009</b>, then upload your payment screenshot.</p><input type="file" name="proof" accept="image/*" required><button class="primary full">Submit entry and proof</button>`);$('#modal').onsubmit=async e=>{e.preventDefault();const file=new FormData(e.currentTarget).get('proof');try{const {data,error}=await db.from('tournament_entries').insert({tournament_id:t.id,player_id:me.id,payment_method:'upi_offline',payment_status:'proof_submitted',entry_status:'pending_payment'}).select('id').single();if(error)throw error;const path=`${session.user.id}/${data.id}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await db.storage.from('payment-proofs').upload(path,file);if(up.error)throw up.error;const upd=await db.from('tournament_entries').update({payment_proof_path:path}).eq('id',data.id);if(upd.error)throw upd.error;$('#modalroot').innerHTML='';note('Entry submitted. The organiser will verify your payment and confirm your place.')}catch(err){note(err.message||'Entry submission failed')}}}
